@@ -1,0 +1,54 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          String   @id // Monday Item ID
+  name        String
+  group       String?
+  reports     Report[]
+  issues      Issue[]
+  
+  // Cache fields from Monday (optional, but good for speed)
+  updatedAt   DateTime @updatedAt
+}
+
+model Report {
+  id          String   @id @default(uuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id])
+  weekEnding  DateTime @default(now())
+  
+  // Snapshot Data
+  pmCompletion Int
+  statusJson   String // JSON: Stores comments for each category { "Procurement": { status: "green", comment: "..." } }
+  checklistJson String // JSON: Array of checked items
+  photosJson    String // JSON: Array of photo URLs/captions
+  
+  createdAt   DateTime @default(now())
+}
+
+model Issue {
+  id          String   @id @default(uuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id])
+  
+  category    String   // "Procurement", "Health & Safety", etc.
+  type        String
+  description String
+  date        String   // YYYY-MM-DD
+  
+  isResolved  Boolean  @default(false)
+  resolvedAt  DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

@@ -1,21 +1,54 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F5F5DC;
+  /* Concept Cream */
+  --foreground: #000000;
+  /* Concept Black */
+  --concept-cream: #F5F5DC;
+  --concept-black: #000000;
+  --concept-gold: #D4AF37;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-concept-cream: var(--concept-cream);
+  --color-concept-black: var(--concept-black);
+  --color-concept-gold: var(--concept-gold);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    /* We are sticking to light mode for this app concept for now */
+  }
+}
+
+@media print {
+
+  /* Hide Next.js dev tools and other UI clutter */
+  body {
+    background: white;
+  }
+
+  /* Ensure page breaks avoid cutting elements in half */
+  .break-inside-avoid {
+    break-inside: avoid;
+  }
+
+  /* Hide headers/footers if needed, though mostly handled by component logic */
+  header,
+  footer,
+  #action-bar {
+    display: none !important;
+  }
+
+  /* Reset margins for print */
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 }
 

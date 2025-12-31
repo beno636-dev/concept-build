@@ -1,65 +1,88 @@
-import Image from "next/image";
 
-export default function Home() {
+import { fetchProjects } from '@/lib/monday';
+import { db } from '@/lib/db';
+import { ProjectDashboard } from '@/components/ProjectDashboard';
+import { Project } from '@/types';
+
+export const dynamic = 'force-dynamic'; // Ensure we always fetch the real-time latest status
+
+export default async function Home() {
+  const projects = await fetchProjects();
+
+  // Fetch all reports to determine the absolute latest in JS (most robust way)
+  // We sort by weekEnding desc, and then by creation time if possible (assuming standard ID or if we add createdAt)
+  // Let's grab them all and reduce.
+  const allReports = await db.report.findMany({
+    orderBy: [
+      { weekEnding: 'desc' },
+      { createdAt: 'desc' } // Tie-breaker for same week: latest created wins
+    ],
+    select: {
+      id: true,
+      projectId: true,
+      statusJson: true,
+      weekEnding: true,
+      createdAt: true
+    }
+  });
+
+  // Create a map of ProjectID -> Latest Report
+  const latestReportMap = new Map();
+
+  for (const report of allReports) {
+    if (!latestReportMap.has(report.projectId)) {
+      latestReportMap.set(report.projectId, report);
+    }
+  }
+
+  // Map status back to project objects
+  const projectsWithStatus: Project[] = projects.map((p): Project => {
+    const report = latestReportMap.get(p.id);
+    let statusLights = null;
+
+    if (report && report.statusJson) {
+      try {
+        const rawStatus = JSON.parse(String(report.statusJson));
+        // rawStatus is like { "Programme": { status: "green" }, ... }
+        // We need to map to { programme: 'green', budget: 'green', hns: 'green', quality: 'green' }
+
+        statusLights = {
+          programme: rawStatus['Programme']?.status || 'grey',
+          budget: rawStatus['Procurement']?.status || 'grey', // Mapping Procurement to Budget for now
+          hns: rawStatus['Health & Safety']?.status || 'grey',
+          quality: rawStatus['Quality & Compliance']?.status || 'grey'
+        };
+      } catch (e) {
+        console.error("Error parsing status JSON", e);
+      }
+    }
+
+    // Explicitly return a Project object
+    return {
+      ...p,
+      latestReport: statusLights,
+      lastReportDate: report?.weekEnding
+    };
+  });
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="min-h-screen bg-concept-cream p-6 pb-20">
+      <header className="mb-8 pt-4">
+        <a href="/" className="inline-block">
+          <img src="/concept-logo.png" alt="Concept Build" className="h-16 w-auto" />
+        </a>
+        <p className="text-concept-black opacity-80 mt-1 text-sm">
+          Executive Dashboard
+        </p>
+      </header>
+
+      <section>
+        <ProjectDashboard projects={projectsWithStatus} />
+      </section>
+
+      <footer className="fixed bottom-0 left-0 w-full bg-concept-black text-concept-cream text-center py-3 text-xs z-10">
+        Concept Construction &copy; {new Date().getFullYear()}
+      </footer>
+    </main>
   );
 }
